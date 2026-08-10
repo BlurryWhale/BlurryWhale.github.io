@@ -130,12 +130,13 @@
       margin-left: 88px;
       display: grid;
       grid-template-areas:
-        ". up ."
+        "up up up"
         "left . right"
-        ". down .";
+        "down down down";
+      grid-template-columns: 68px 64px 68px;
       gap: 10px;
     }
-    #dpad button { flex: none; width: 68px; height: 68px; font-size: 24px; }
+    #dpad button { flex: none; width: auto; height: 68px; font-size: 24px; }
   }
   @media (max-width: 640px) {
     h1 { font-size: 20px; margin: 10px 0 2px; }
@@ -226,16 +227,15 @@ window.addEventListener('orientationchange', () => setTimeout(fitCanvas, 100));
 fitCanvas();
 
 const LANE_H = 52;
-const MEDIAN_H = 64;
+const MEDIAN_H = 128;
 const ROAD_H = LANE_H * 4 + MEDIAN_H;
 const TOP_ZONE = 62;
-const GAP = 80;
 const BOTTOM_ZONE = 130;
+const GAP = H - TOP_ZONE - 2 * ROAD_H - BOTTOM_ZONE;
 
 const ROAD_Y = [
   TOP_ZONE,
-  TOP_ZONE + ROAD_H + GAP,
-  TOP_ZONE + 2 * (ROAD_H + GAP)
+  TOP_ZONE + ROAD_H + GAP
 ];
 
 const CAR_COLORS = ['#e05252', '#e08752', '#e0c952', '#57b7e0', '#e05aa8', '#8f5ae0', '#54dba0', '#e8e8e8'];
@@ -246,7 +246,7 @@ function laneLocalY(i) {
 }
 
 const roads = [];
-for (let r = 0; r < 3; r++) {
+for (let r = 0; r < 2; r++) {
   const dir = Math.random() < 0.5 ? 1 : -1;
   const lanes = [];
   for (let i = 0; i < 4; i++) {
