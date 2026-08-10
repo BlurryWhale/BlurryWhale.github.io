@@ -30,8 +30,32 @@
     border: 4px solid #0b1020;
     border-radius: 10px;
     box-shadow: 0 10px 40px rgba(0,0,0,.6);
-    touch-action: manipulation;
+    touch-action: none;
   }
+  #game-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  #canvas-wrap { position: relative; display: inline-block; }
+  #btn-restart {
+    position: absolute;
+    left: 50%;
+    top: 58%;
+    transform: translate(-50%, -50%);
+    background: #7ef29b;
+    color: #0b1020;
+    border: none;
+    border-radius: 10px;
+    padding: 12px 28px;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    z-index: 2;
+    touch-action: manipulation;
+    box-shadow: 0 6px 18px rgba(0,0,0,.45);
+  }
+  #btn-restart:active { transform: translate(-50%, -50%) scale(.95); }
   #dpad {
     display: grid;
     grid-template-areas:
@@ -96,10 +120,14 @@
     border-radius: 6px;
     cursor: pointer;
   }
-  .seg button:hover:not(:disabled) { background: #1c2740; }
   .seg button.active { background: #7ef29b; color: #0b1020; }
   .seg button:disabled { opacity: .45; cursor: not-allowed; }
   #controls.controls-disabled { opacity: .55; }
+  @media (min-aspect-ratio: 4/3) {
+    #game-wrap { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; justify-items: center; }
+    #canvas-wrap { grid-column: 2; }
+    #dpad { grid-column: 3; justify-self: start; margin: 0; margin-left: 88px; }
+  }
   @media (max-width: 640px) {
     h1 { font-size: 20px; margin: 10px 0 2px; }
     #hint { font-size: 12px; margin: 0 0 6px; }
@@ -108,19 +136,25 @@
     #dpad button { width: 58px; height: 58px; font-size: 20px; border-radius: 10px; }
     #controls { gap: 14px; margin: 10px 0 16px; }
     .seg button { padding: 5px 12px; font-size: 12px; }
+    #btn-restart { padding: 10px 22px; font-size: 14px; }
   }
 </style>
 </head>
 <body>
-<h1>ROAD CROSSER</h1>
+<h1>J-Walker</h1>
 <p id="hint">Arrow keys to move &middot; reach the top &middot; R to restart</p>
 <div id="timer">Time: 0.000s</div>
-<canvas id="game" width="800" height="1168"></canvas>
-<div id="dpad">
-  <button type="button" id="btn-up" aria-label="Move up">&#9650;</button>
-  <button type="button" id="btn-left" aria-label="Move left">&#9664;</button>
-  <button type="button" id="btn-down" aria-label="Move down">&#9660;</button>
-  <button type="button" id="btn-right" aria-label="Move right">&#9654;</button>
+<div id="game-wrap">
+  <div id="canvas-wrap">
+    <canvas id="game" width="800" height="1168"></canvas>
+    <button type="button" id="btn-restart" hidden>Restart</button>
+  </div>
+  <div id="dpad">
+    <button type="button" id="btn-up" aria-label="Move up">&#9650;</button>
+    <button type="button" id="btn-left" aria-label="Move left">&#9664;</button>
+    <button type="button" id="btn-down" aria-label="Move down">&#9660;</button>
+    <button type="button" id="btn-right" aria-label="Move right">&#9654;</button>
+  </div>
 </div>
 <div id="controls">
   <div class="ctrl">
@@ -144,9 +178,13 @@
 "use strict";
 
 const canvas = document.getElementById('game');
+const W = 800;
+const H = 1168;
+const dpr = Math.min(window.devicePixelRatio || 1, 2);
+canvas.width = W * dpr;
+canvas.height = H * dpr;
 const ctx = canvas.getContext('2d');
-const W = canvas.width;
-const H = canvas.height;
+ctx.scale(dpr, dpr);
 
 const dpadEl = document.getElementById('dpad');
 const controlsEl = document.getElementById('controls');
@@ -154,10 +192,18 @@ const controlsEl = document.getElementById('controls');
 function fitCanvas() {
   const availW = window.innerWidth * 0.96;
   const top = canvas.getBoundingClientRect().top;
-  const below = dpadEl.getBoundingClientRect().height +
-                controlsEl.getBoundingClientRect().height + 56;
-  const availH = window.innerHeight - top - below - 8;
-  const scale = Math.max(0.12, Math.min(availW / W, availH / H, 1));
+  const dpadRect = dpadEl.getBoundingClientRect();
+  const controlsH = controlsEl.getBoundingClientRect().height;
+  const dpadBelow = dpadRect.top > canvas.getBoundingClientRect().bottom + 8;
+  let availW2 = availW;
+  let availH;
+  if (dpadBelow) {
+    availH = window.innerHeight - top - dpadRect.height - controlsH - 48;
+  } else {
+    availH = window.innerHeight - top - controlsH - 40;
+    availW2 = availW - dpadRect.width - 18;
+  }
+  const scale = Math.max(0.12, Math.min(availW2 / W, availH / H, 1));
   canvas.style.width = (W * scale) + 'px';
   canvas.style.height = (H * scale) + 'px';
 }
@@ -321,6 +367,9 @@ function reset() {
   setControlsDisabled(false);
 }
 
+const btnRestart = document.getElementById('btn-restart');
+btnRestart.addEventListener('click', reset);
+
 window.addEventListener('keydown', e => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
   keys[e.key] = true;
@@ -343,6 +392,44 @@ bindDpad('btn-down', 'ArrowDown');
 bindDpad('btn-left', 'ArrowLeft');
 bindDpad('btn-right', 'ArrowRight');
 
+const SWIPE_THRESHOLD = 24;
+let dragActive = false;
+let dragStartX = 0;
+let dragStartY = 0;
+let dragDirX = 0;
+let dragDirY = 0;
+
+function endDrag() {
+  dragActive = false;
+  dragDirX = 0;
+  dragDirY = 0;
+}
+
+canvas.addEventListener('pointerdown', e => {
+  if (state !== 'play') return;
+  dragActive = true;
+  dragStartX = e.clientX;
+  dragStartY = e.clientY;
+  dragDirX = 0;
+  dragDirY = 0;
+});
+
+window.addEventListener('pointermove', e => {
+  if (!dragActive) return;
+  const dx = e.clientX - dragStartX;
+  const dy = e.clientY - dragStartY;
+  if (Math.abs(dx) < SWIPE_THRESHOLD && Math.abs(dy) < SWIPE_THRESHOLD) return;
+  if (Math.abs(dx) > Math.abs(dy)) {
+    dragDirX = Math.sign(dx);
+    dragDirY = 0;
+  } else {
+    dragDirY = Math.sign(dy);
+    dragDirX = 0;
+  }
+});
+window.addEventListener('pointerup', endDrag);
+window.addEventListener('pointercancel', endDrag);
+
 function overlap(a, b) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }
@@ -354,6 +441,10 @@ function update(dt) {
   if (keys['ArrowDown']) dy += 1;
   if (keys['ArrowLeft']) dx -= 1;
   if (keys['ArrowRight']) dx += 1;
+  if (dragActive && (dragDirX !== 0 || dragDirY !== 0)) {
+    dx += dragDirX;
+    dy += dragDirY;
+  }
   if (dx !== 0 && dy !== 0) { dx *= 0.7071; dy *= 0.7071; }
   if (!timerStarted && (dx !== 0 || dy !== 0)) {
     timerStarted = true;
@@ -546,14 +637,15 @@ function draw() {
   drawCheckers(0, 12);
   drawCheckers(H - 12, 12);
   drawZone(H - BOTTOM_ZONE, BOTTOM_ZONE, 'START');
-  drawZone(0, TOP_ZONE, 'GOAL');
+  drawZone(0, TOP_ZONE, 'FINISH');
   drawPlayer();
   if (timerStarted && state === 'play') timerElapsed = (performance.now() - timerStartMs) / 1000;
+  btnRestart.hidden = state !== 'dead' && state !== 'won';
   if (state === 'won') {
     timerEl.textContent = 'Time: ' + timerElapsed.toFixed(3) + 's - Finished!';
     overlay('YOU WIN!', 'Time: ' + timerElapsed.toFixed(3) + 's  -  Press R to play again', '#6bffa0');
   } else if (state === 'dead') {
-    overlay('GAME OVER', 'Press R to try again', '#ff6b6b');
+    overlay('GAME OVER', 'Tap Restart to try again', '#ff6b6b');
   } else {
     timerEl.textContent = 'Time: ' + timerElapsed.toFixed(3) + 's';
   }
