@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Road Crosser</title>
 <style>
   html, body { margin: 0; padding: 0; }
@@ -12,6 +12,9 @@
     flex-direction: column;
     align-items: center;
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
   }
   h1 { color: #7ef29b; margin: 14px 0 4px; font-size: 26px; letter-spacing: 2px; }
   #hint { color: #9aa5bf; font-size: 14px; margin: 0 0 8px; }
@@ -27,7 +30,38 @@
     border: 4px solid #0b1020;
     border-radius: 10px;
     box-shadow: 0 10px 40px rgba(0,0,0,.6);
+    touch-action: manipulation;
   }
+  #dpad {
+    display: grid;
+    grid-template-areas:
+      ". up ."
+      "left . right"
+      ". down .";
+    gap: 10px;
+    margin: 14px 0 6px;
+    touch-action: none;
+  }
+  #dpad button {
+    width: 68px;
+    height: 68px;
+    border: none;
+    border-radius: 12px;
+    background: #1c2740;
+    color: #e8ecf3;
+    font-size: 24px;
+    font-weight: 700;
+    box-shadow: 0 4px 10px rgba(0,0,0,.4);
+    cursor: pointer;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  #dpad button:active { background: #7ef29b; color: #0b1020; transform: scale(.93); }
+  #btn-up { grid-area: up; }
+  #btn-left { grid-area: left; }
+  #btn-down { grid-area: down; }
+  #btn-right { grid-area: right; }
   #controls {
     display: flex;
     gap: 30px;
@@ -66,6 +100,15 @@
   .seg button.active { background: #7ef29b; color: #0b1020; }
   .seg button:disabled { opacity: .45; cursor: not-allowed; }
   #controls.controls-disabled { opacity: .55; }
+  @media (max-width: 640px) {
+    h1 { font-size: 20px; margin: 10px 0 2px; }
+    #hint { font-size: 12px; margin: 0 0 6px; }
+    #timer { font-size: 16px; margin: 0 0 6px; }
+    #dpad { margin: 10px 0 4px; }
+    #dpad button { width: 58px; height: 58px; font-size: 20px; border-radius: 10px; }
+    #controls { gap: 14px; margin: 10px 0 16px; }
+    .seg button { padding: 5px 12px; font-size: 12px; }
+  }
 </style>
 </head>
 <body>
@@ -73,6 +116,12 @@
 <p id="hint">Arrow keys to move &middot; reach the top &middot; R to restart</p>
 <div id="timer">Time: 0.000s</div>
 <canvas id="game" width="800" height="1168"></canvas>
+<div id="dpad">
+  <button type="button" id="btn-up" aria-label="Move up">&#9650;</button>
+  <button type="button" id="btn-left" aria-label="Move left">&#9664;</button>
+  <button type="button" id="btn-down" aria-label="Move down">&#9660;</button>
+  <button type="button" id="btn-right" aria-label="Move right">&#9654;</button>
+</div>
 <div id="controls">
   <div class="ctrl">
     <span>Vehicle Density</span>
@@ -99,14 +148,21 @@ const ctx = canvas.getContext('2d');
 const W = canvas.width;
 const H = canvas.height;
 
+const dpadEl = document.getElementById('dpad');
+const controlsEl = document.getElementById('controls');
+
 function fitCanvas() {
   const availW = window.innerWidth * 0.96;
-  const availH = window.innerHeight - 270;
-  const scale = Math.min(availW / W, availH / H, 1);
+  const top = canvas.getBoundingClientRect().top;
+  const below = dpadEl.getBoundingClientRect().height +
+                controlsEl.getBoundingClientRect().height + 56;
+  const availH = window.innerHeight - top - below - 8;
+  const scale = Math.max(0.12, Math.min(availW / W, availH / H, 1));
   canvas.style.width = (W * scale) + 'px';
   canvas.style.height = (H * scale) + 'px';
 }
 window.addEventListener('resize', fitCanvas);
+window.addEventListener('orientationchange', () => setTimeout(fitCanvas, 100));
 fitCanvas();
 
 const LANE_H = 52;
@@ -271,6 +327,21 @@ window.addEventListener('keydown', e => {
   if (e.key === 'r' || e.key === 'R') reset();
 });
 window.addEventListener('keyup', e => { keys[e.key] = false; });
+
+function bindDpad(id, key) {
+  const btn = document.getElementById(id);
+  const press = e => { e.preventDefault(); keys[key] = true; };
+  const release = e => { e.preventDefault(); keys[key] = false; };
+  btn.addEventListener('pointerdown', press);
+  btn.addEventListener('pointerup', release);
+  btn.addEventListener('pointercancel', release);
+  btn.addEventListener('pointerleave', release);
+  btn.addEventListener('contextmenu', e => e.preventDefault());
+}
+bindDpad('btn-up', 'ArrowUp');
+bindDpad('btn-down', 'ArrowDown');
+bindDpad('btn-left', 'ArrowLeft');
+bindDpad('btn-right', 'ArrowRight');
 
 function overlap(a, b) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
