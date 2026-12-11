@@ -9,6 +9,7 @@
   const difficultyEl = document.getElementById('difficulty');
   const mode1pBtn = document.getElementById('mode1p');
   const mode2pBtn = document.getElementById('mode2p');
+  const modeSwitchEl = document.querySelector('.mode-switch');
   const turnBarTop = document.getElementById('turnBarTop');
   const turnBarBottom = document.getElementById('turnBarBottom');
   const capPlayerLabel = document.getElementById('capPlayerLabel');
@@ -856,9 +857,8 @@
   function setMode(next) {
     if (mode === next) return;
     mode = next;
-    // Grey out the inactive button (it stays clickable to switch back).
-    mode1pBtn.classList.toggle('dim', mode !== 'computer');
-    mode2pBtn.classList.toggle('dim', mode !== 'twop');
+    // Slide the thumb to the active side.
+    if (modeSwitchEl) modeSwitchEl.classList.toggle('twop', mode === 'twop');
     mode1pBtn.setAttribute('aria-pressed', String(mode === 'computer'));
     mode2pBtn.setAttribute('aria-pressed', String(mode === 'twop'));
     // Difficulty only matters against the computer.
