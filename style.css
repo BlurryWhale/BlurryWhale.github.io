@@ -53,6 +53,25 @@ select, button {
   cursor: pointer;
 }
 
+/* greyed-out controls (e.g. difficulty while playing 2 players, or the
+   already-active mode button) */
+select:disabled, button:disabled {
+  background: #ececec;
+  color: #9a938a;
+  border-color: #d8d2c6;
+  cursor: default;
+}
+
+.mode-switch { display: flex; gap: 6px; }
+
+/* the mode button that is NOT active is greyed, but stays clickable */
+.mode-btn.dim {
+  background: #ececec;
+  color: #9a938a;
+  border-color: #d8d2c6;
+}
+.mode-btn.dim:hover { background: #e0e0e0; }
+
 button#newGame {
   background: #2f6f4f;
   border-color: #2f6f4f;
@@ -64,13 +83,37 @@ button#newGame:hover { background: #285d43; }
 button.secondary { font-weight: 600; }
 button.secondary:hover { background: #efeae0; }
 
+/* Board frame: keeps a small gutter above/below the board for the turn bars
+   in two-player mode. */
+.board-frame {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: start;
+  width: var(--bs, 560px);
+  padding: 14px 0; /* gutter holds the turn bars, ~7px clear of the board */
+  position: relative;
+}
+
+.turn-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 6px;
+  border-radius: 3px;
+  background: #35d06a;
+  box-shadow: 0 0 8px rgba(53, 208, 106, 0.7);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+}
+.turn-bar.top { top: 1px; }
+.turn-bar.bottom { bottom: 1px; }
+.turn-bar.on { opacity: 1; }
+
 #board {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
   grid-template-rows: repeat(8, 1fr);
-  grid-column: 1;
-  grid-row: 2;
-  align-self: start;
   width: 100%;
   aspect-ratio: 1;
   border-radius: 10px;
@@ -163,6 +206,17 @@ aside {
 }
 
 #status { font-weight: 700; font-size: 1.05rem; }
+/* turn-indicator dot; inherits the status colour */
+#status::before {
+  content: "";
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  margin-right: 8px;
+  vertical-align: -1px;
+  background: currentColor;
+}
 #status.red { color: #b23030; }
 #status.black { color: #3a3a3a; }
 #status.over { color: #2f6f4f; }

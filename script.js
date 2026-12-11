@@ -7,14 +7,20 @@
   const feedbackEl = document.getElementById('feedback');
   const feedbackPanel = document.querySelector('.feedback-panel');
   const difficultyEl = document.getElementById('difficulty');
+  const mode1pBtn = document.getElementById('mode1p');
+  const mode2pBtn = document.getElementById('mode2p');
+  const turnBarTop = document.getElementById('turnBarTop');
+  const turnBarBottom = document.getElementById('turnBarBottom');
+  const capPlayerLabel = document.getElementById('capPlayerLabel');
+  const capCpuLabel = document.getElementById('capCpuLabel');
   const newGameBtn = document.getElementById('newGame');
   const capturedPlayerEl = document.getElementById('capturedByPlayer');
   const capturedCpuEl = document.getElementById('capturedByCpu');
 
   // ---------- Constants ----------
   const SIZE = 8;
-  const HINT_DEFAULT = 'Click or drag one of your red pieces, then drop it on a highlighted square to move.';
-  const HINT_NO_SELECT = 'Select one of your red pieces first, then click or drag it to a highlighted square.';
+  const HINT_DEFAULT = 'Click or drag one of your pieces, then drop it on a highlighted square to move.';
+  const HINT_NO_SELECT = 'Select one of your pieces first, then click or drag it to a highlighted square.';
   // A draw is declared after this many plies with no capture and no man move
   // (ends endless king-shuffling games).
   const DRAW_LIMIT = 60;
@@ -39,6 +45,10 @@
   let pendingFx = null;     // move animation to play on the next render
   let hiddenDest = null;    // [r, c] whose real piece is hidden while it slides
   let drag = null;          // active drag-and-drop session
+  let mode = 'computer';    // 'computer' (vs CPU) or 'twop' (hotseat)
+
+  // Whose side is a human controlling right now?
+  const isHumanTurn = () => mode === 'twop' || turn === 'red';
 
   // ---------- Board helpers ----------
   const isDark = (r, c) => (r + c) % 2 === 1;
@@ -66,9 +76,29 @@
     capturedByCpu = 0;
     quietPlies = 0;
 
+    clearFxGhosts();
+    updateCaptureLabels();
     setFeedback(HINT_DEFAULT, false);
     render();
     updateStatus();
+  }
+
+  // Remove any in-flight animation ghosts so a new game starts clean.
+  function clearFxGhosts() {
+    hiddenDest = null;
+    pendingFx = null;
+    if (typeof document.querySelectorAll !== 'function') return;
+    document.querySelectorAll('.slide-ghost, .captured-ghost, .drag-ghost')
+      .forEach((el) => el.remove());
+  }
+
+  function updateCaptureLabels() {
+    if (capPlayerLabel) {
+      capPlayerLabel.textContent = mode === 'twop' ? 'Red captured' : 'You captured';
+    }
+    if (capCpuLabel) {
+      capCpuLabel.textContent = mode === 'twop' ? 'Black captured' : 'Computer captured';
+    }
   }
 
   // ---------- Move generation ----------
@@ -243,23 +273,21 @@
     }
 
     busy = false;
-    if (quietPlies >= DRAW_LIMIT) { endGame('draw'); return; }
-    if (legalMoves(board, 'red').length === 0) { endGame('black'); return; }
-    turn = 'red';
-    selected = null;
-    render();
-    updateStatus();
+    playerEndsTurn('black');
   }
 
-  function playerEndsTurn() {
+  // Hand the turn over after a move by `mover`: draw/stuck checks, then the
+  // next side plays (the CPU only steps in for black when playing vs computer).
+  function playerEndsTurn(mover) {
     selected = null;
     chainPiece = null;
     if (quietPlies >= DRAW_LIMIT) { endGame('draw'); return; }
-    if (legalMoves(board, 'black').length === 0) { endGame('red'); return; }
-    turn = 'black';
+    const next = mover === 'red' ? 'black' : 'red';
+    if (legalMoves(board, next).length === 0) { endGame(mover); return; }
+    turn = next;
     render();
     updateStatus();
-    cpuTurn();
+    if (mode === 'computer' && next === 'black') cpuTurn();
   }
 
   function endGame(winner) {
@@ -270,9 +298,13 @@
     render();
     updateStatus(winner);
     if (winner === 'red') {
-      setFeedback('You win! The computer has no pieces or no legal moves left. Press "New Game" to play again.', false);
+      setFeedback(mode === 'twop'
+        ? 'Red wins! Black has no pieces or no legal moves left. Press "New Game" to play again.'
+        : 'You win! The computer has no pieces or no legal moves left. Press "New Game" to play again.', false);
     } else if (winner === 'black') {
-      setFeedback('The computer wins this time. Press "New Game" to try again.', false);
+      setFeedback(mode === 'twop'
+        ? 'Black wins! Red has no pieces or no legal moves left. Press "New Game" to try again.'
+        : 'The computer wins this time. Press "New Game" to try again.', false);
     } else {
       setFeedback('It’s a draw — neither side captured a piece or moved a regular piece for 30 turns. Press "New Game" to play again.', false);
     }
@@ -284,7 +316,7 @@
       setFeedback('The game is over. Press "New Game" to play again.', false);
       return;
     }
-    if (busy || turn !== 'red') return;
+    if (busy || !isHumanTurn()) return;
 
     // --- Mid multi-jump: only the chain piece may move, only to a jump square ---
     if (chainPiece) {
@@ -301,20 +333,20 @@
     const piece = board[r][c];
 
     // --- Click on own piece: select / deselect ---
-    if (piece && piece.player === 'red') {
+    if (piece && piece.player === turn) {
       if (selected && selected.r === r && selected.c === c) {
         selected = null;
         setFeedback(HINT_NO_SELECT, false);
         render();
         return;
       }
-      const moves = legalMoves(board, 'red').filter(m => m.from[0] === r && m.from[1] === c);
+      const moves = legalMoves(board, turn).filter(m => m.from[0] === r && m.from[1] === c);
       if (moves.length === 0) {
-        const anyJump = legalMoves(board, 'red').some(m => m.captured);
+        const anyJump = legalMoves(board, turn).some(m => m.captured);
         setFeedback(
           anyJump
-            ? 'Rule: capturing is mandatory. A jump is available, so you must pick a red piece that can jump.'
-            : 'This piece has no legal moves right now — it is blocked. Pick another red piece.',
+            ? 'Rule: capturing is mandatory. A jump is available, so you must pick a piece that can jump.'
+            : 'This piece has no legal moves right now — it is blocked. Pick another piece.',
           true
         );
         return;
@@ -325,16 +357,16 @@
       return;
     }
 
-    // --- Click on a black piece ---
-    if (piece && piece.player === 'black') {
+    // --- Click on an opponent piece ---
+    if (piece) {
       if (selected) {
         // Maybe the player meant to jump over it.
         const jumps = pieceMoves(board, selected.r, selected.c).jumps;
         const move = jumps.find(m => m.captured[0] === r && m.captured[1] === c);
         if (move) { doPlayerMove(move, false); return; }
-        setFeedback('Rule: you can only capture a black piece by jumping over it into the empty square directly behind it.', true);
+        setFeedback('Rule: you can only capture an opponent piece by jumping over it into the empty square directly behind it.', true);
       } else {
-        setFeedback('That is a black piece. You can only move your own red pieces.', true);
+        setFeedback('That is an opponent piece. You can only move your own pieces.', true);
       }
       return;
     }
@@ -373,7 +405,7 @@
 
     // Diagonal one step: a quiet move.
     if (adr === 1 && adc === 1) {
-      const jumpsExist = legalMoves(board, 'red').some(m => m.captured);
+      const jumpsExist = legalMoves(board, turn).some(m => m.captured);
       if (jumpsExist) {
         setFeedback('Rule: capturing is mandatory. A jump is available this turn, so you must jump instead of moving quietly.', true);
         return;
@@ -386,7 +418,8 @@
     if (adr === 2 && adc === 2) {
       const mr = selected.r + dr / 2, mc = selected.c + dc / 2;
       const middle = board[mr][mc];
-      if (!middle || middle.player !== 'black') {
+      const opponent = turn === 'red' ? 'black' : 'red';
+      if (!middle || middle.player !== opponent) {
         setFeedback('Rule: you can only jump over an opponent piece. There is nothing to capture there.', true);
         return;
       }
@@ -401,11 +434,15 @@
   }
 
   function doPlayerMove(move, isChainStep) {
+    const mover = board[move.from[0]][move.from[1]].player;
     const wasKing = board[move.from[0]][move.from[1]].king;
     const capturedPiece = move.captured ? board[move.captured[0]][move.captured[1]] : null;
     const res = applyMove(board, move);
     board = res.board;
-    if (move.captured) capturedByPlayer++;
+    if (move.captured) {
+      if (mover === 'red') capturedByPlayer++;
+      else capturedByCpu++;
+    }
     if (move.captured || !wasKing) quietPlies = 0;
     else quietPlies++;
     pendingFx = {
@@ -433,7 +470,7 @@
       setFeedback(HINT_DEFAULT, false);
     }
 
-    playerEndsTurn();
+    playerEndsTurn(mover);
   }
 
   // ---------- Click & drag interaction ----------
@@ -460,7 +497,7 @@
       setFeedback('The game is over. Press "New Game" to play again.', false);
       return;
     }
-    if (busy || turn !== 'red') return;
+    if (busy || !isHumanTurn()) return;
     const pos = cellFromEvent(e);
     if (!pos) return;
     e.preventDefault();
@@ -474,8 +511,8 @@
     }
 
     const piece = board[r][c];
-    if (piece && piece.player === 'red') {
-      const moves = legalMoves(board, 'red').filter(m => m.from[0] === r && m.from[1] === c);
+    if (piece && piece.player === turn) {
+      const moves = legalMoves(board, turn).filter(m => m.from[0] === r && m.from[1] === c);
       if (moves.length === 0) { onCellClick(r, c); return; } // explains why it cannot move
       const wasSelected = Boolean(selected && selected.r === r && selected.c === c);
       selected = { r, c };
@@ -539,7 +576,7 @@
   }
 
   function updateHover(x, y) {
-    const targets = legalMoves(board, 'red').filter(m => m.from[0] === drag.r && m.from[1] === drag.c);
+    const targets = legalMoves(board, turn).filter(m => m.from[0] === drag.r && m.from[1] === drag.c);
     const pos = cellFromPoint(x, y);
     const ok = Boolean(pos && targets.some(m => m.to[0] === pos.r && m.to[1] === pos.c));
     const el = pos ? boardEl.children[pos.r * SIZE + pos.c] : null;
@@ -583,7 +620,7 @@
     // Dropped outside the board or back on its own square: snap back silently.
     if (!pos || (pos.r === d.r && pos.c === d.c)) { render(); return; }
 
-    const targets = legalMoves(board, 'red').filter(m => m.from[0] === d.r && m.from[1] === d.c);
+    const targets = legalMoves(board, turn).filter(m => m.from[0] === d.r && m.from[1] === d.c);
     const mv = targets.find(m => m.to[0] === pos.r && m.to[1] === pos.c);
     if (mv) {
       doPlayerMove(mv, d.chain);
@@ -611,18 +648,18 @@
         hints.add(m.to[0] + ',' + m.to[1]);
       }
     } else if (selected) {
-      for (const m of legalMoves(board, 'red')) {
+      for (const m of legalMoves(board, turn)) {
         if (m.from[0] === selected.r && m.from[1] === selected.c) {
           hints.add(m.to[0] + ',' + m.to[1]);
         }
       }
     }
 
-    // When capturing is mandatory for us, mark every black piece that can be
+    // When capturing is mandatory, mark every opponent piece that can be
     // jumped so it can glow rhythmically as a hint.
     const mustCapture = new Set();
-    if (turn === 'red' && !gameOver) {
-      for (const m of legalMoves(board, 'red')) {
+    if (!gameOver && isHumanTurn()) {
+      for (const m of legalMoves(board, turn)) {
         if (m.captured) mustCapture.add(m.captured[0] + ',' + m.captured[1]);
       }
     }
@@ -638,7 +675,7 @@
         if (p) {
           const pieceEl = document.createElement('div');
           pieceEl.className = 'piece ' + p.player + (p.king ? ' king' : '');
-          if (p.player === 'black' && mustCapture.has(r + ',' + c)) {
+          if (p.player !== turn && mustCapture.has(r + ',' + c)) {
             pieceEl.classList.add('must-capture');
           }
           if (p.king) pieceEl.textContent = '\u265B'; // ♛ crown
@@ -658,6 +695,12 @@
 
     renderCaptures(capturedPlayerEl, capturedByPlayer, 'black');
     renderCaptures(capturedCpuEl, capturedByCpu, 'red');
+
+    // Two-player mode: green bar on the side of the board whose player
+    // is to move (red starts at the bottom, black at the top).
+    const barsOn = mode === 'twop' && !gameOver;
+    if (turnBarTop) turnBarTop.classList.toggle('on', barsOn && turn === 'black');
+    if (turnBarBottom) turnBarBottom.classList.toggle('on', barsOn && turn === 'red');
 
     if (pendingFx) {
       const fx = pendingFx;
@@ -756,10 +799,17 @@
     statusEl.classList.remove('red', 'black', 'over');
     if (gameOver || winner) {
       statusEl.classList.add('over');
-      statusEl.textContent = winner === 'red' ? 'You win!' : winner === 'black' ? 'Computer wins.' : 'Draw.';
+      statusEl.textContent = winner === 'red'
+        ? (mode === 'twop' ? 'Red wins!' : 'You win!')
+        : winner === 'black'
+          ? (mode === 'twop' ? 'Black wins!' : 'Computer wins.')
+          : 'Draw.';
       return;
     }
-    if (turn === 'red') {
+    if (mode === 'twop') {
+      statusEl.classList.add(turn);
+      statusEl.textContent = turn === 'red' ? "Red's turn" : "Black's turn";
+    } else if (turn === 'red') {
       statusEl.classList.add('red');
       statusEl.textContent = 'Your turn (you are Red)';
     } else {
@@ -784,6 +834,8 @@
       getChainPiece: () => chainPiece,
       getQuietPlies: () => quietPlies,
       setQuietPlies: (n) => { quietPlies = n; },
+      getMode: () => mode,
+      setMode,
       getCaptured: () => ({ byPlayer: capturedByPlayer, byCpu: capturedByCpu }),
       legalMoves,
       setBoard(b) {
@@ -796,6 +848,23 @@
         render();
       },
     };
+  }
+
+  // ---------- Game mode ----------
+  // 1P = vs computer, 2P = hotseat. The active mode's button is disabled
+  // (greyed out); the other one switches and restarts the game.
+  function setMode(next) {
+    if (mode === next) return;
+    mode = next;
+    // Grey out the inactive button (it stays clickable to switch back).
+    mode1pBtn.classList.toggle('dim', mode !== 'computer');
+    mode2pBtn.classList.toggle('dim', mode !== 'twop');
+    mode1pBtn.setAttribute('aria-pressed', String(mode === 'computer'));
+    mode2pBtn.setAttribute('aria-pressed', String(mode === 'twop'));
+    // Difficulty only matters against the computer.
+    difficultyEl.disabled = mode === 'twop';
+    updateCaptureLabels();
+    newGame();
   }
 
   // ---------- Fit the board to the window ----------
@@ -829,9 +898,16 @@
       const rowGap = px(cs && cs.rowGap);
       const colGap = px(cs && cs.columnGap);
       const asideW = panelsHidden ? 0
-        : parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--aside-w')) || 330;
+        : (typeof getComputedStyle === 'function'
+          ? parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--aside-w')) || 330
+          : 330);
       const controlsH = controlsRow ? controlsRow.offsetHeight + rowGap : 0;
-      size = Math.min(innerW - asideW - colGap, innerH - controlsH);
+      // The board frame reserves a small gutter for the turn bars.
+      const frame = document.querySelector('.board-frame');
+      const framePad = frame && typeof getComputedStyle === 'function'
+        ? (parseFloat(getComputedStyle(frame).paddingTop) + parseFloat(getComputedStyle(frame).paddingBottom)) || 0
+        : 0;
+      size = Math.min(innerW - asideW - colGap, innerH - controlsH - framePad);
     }
     const clamped = Math.max(220, Math.floor(size));
     const rootStyle = document.documentElement && document.documentElement.style;
@@ -844,6 +920,8 @@
   difficultyEl.addEventListener('change', () => {
     setFeedback('Difficulty set. It applies to the computer’s next move.', false);
   });
+  mode1pBtn.addEventListener('click', () => setMode('computer'));
+  mode2pBtn.addEventListener('click', () => setMode('twop'));
   togglePanelsBtn.addEventListener('click', () => {
     panelsHidden = !panelsHidden;
     for (const box of [rulesPanel, statusPanel, feedbackPanelBox]) {
